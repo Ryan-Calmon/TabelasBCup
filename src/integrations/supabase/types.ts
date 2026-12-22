@@ -143,17 +143,23 @@ export type Database = {
       }
       team_contacts: {
         Row: {
-          phone: string
+          inscricao_id: string | null
+          partner_phone: string | null
+          phone: string | null
           team_id: string
           updated_at: string
         }
         Insert: {
-          phone: string
+          inscricao_id?: string | null
+          partner_phone?: string | null
+          phone?: string | null
           team_id: string
           updated_at?: string
         }
         Update: {
-          phone?: string
+          inscricao_id?: string | null
+          partner_phone?: string | null
+          phone?: string | null
           team_id?: string
           updated_at?: string
         }
