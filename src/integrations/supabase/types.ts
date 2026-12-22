@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       categories: {
         Row: {
+          alert_courts: number | null
           created_at: string
           display_order: number
           id: string
@@ -27,6 +28,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          alert_courts?: number | null
           created_at?: string
           display_order?: number
           id?: string
@@ -38,6 +40,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          alert_courts?: number | null
           created_at?: string
           display_order?: number
           id?: string
@@ -54,6 +57,70 @@ export type Database = {
             columns: ["tournament_id"]
             isOneToOne: false
             referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_notifications: {
+        Row: {
+          court_number: number | null
+          error_message: string | null
+          id: string
+          match_id: string
+          message: string | null
+          opponent_id: string | null
+          phone: string
+          sent_at: string
+          status: string
+          team_id: string
+          time_estimate: number | null
+        }
+        Insert: {
+          court_number?: number | null
+          error_message?: string | null
+          id?: string
+          match_id: string
+          message?: string | null
+          opponent_id?: string | null
+          phone: string
+          sent_at?: string
+          status?: string
+          team_id: string
+          time_estimate?: number | null
+        }
+        Update: {
+          court_number?: number | null
+          error_message?: string | null
+          id?: string
+          match_id?: string
+          message?: string | null
+          opponent_id?: string | null
+          phone?: string
+          sent_at?: string
+          status?: string
+          team_id?: string
+          time_estimate?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_notifications_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_notifications_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_notifications_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
             referencedColumns: ["id"]
           },
         ]

@@ -14,6 +14,7 @@ import { getFinalsMatchNumbers } from '@/lib/brackets';
 import { shuffle } from '@/lib/shuffle';
 import { NotifyMatchPopover } from './NotifyMatchPopover';
 import ImportRegistrationsDialog from './ImportRegistrationsDialog';
+import NextMatchAlerts from './NextMatchAlerts';
 import { normalizePhone } from '../../../supabase/functions/_shared/phone';
 
 type Team = Database['public']['Tables']['teams']['Row'];
@@ -1739,6 +1740,15 @@ const MatchManager = ({ categoryId }: MatchManagerProps) => {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {matches.length > 0 && category?.status === 'active' && (
+        <NextMatchAlerts
+          categoryId={categoryId}
+          courts={category.alert_courts}
+          matches={matches}
+          onCourtsChanged={loadData}
+        />
       )}
 
       {matches.length > 0 && category?.status === 'active' && (
