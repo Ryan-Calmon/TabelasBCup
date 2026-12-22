@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
-import { progressionRules8, progressionRules9, progressionRules12, progressionRules14, progressionRules15, progressionRules16, progressionRules17, progressionRules18, progressionRules19, progressionRules20, progressionRules24, progressionRules25, progressionRules32 } from './bracket-rules.ts';
+import { getAdvancements } from './advancements.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -107,36 +107,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Fetch category to determine bracket type
-    const { data: categoryData, error: categoryError } = await supabaseAdmin
-      .from('categories')
-      .select('num_teams')
-      .eq('id', categoryId)
-      .single();
-
-    if (categoryError || !categoryData) {
-      console.error('Error fetching category:', categoryError);
-      return new Response(
-        JSON.stringify({ error: 'Category not found' }),
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    // Select appropriate progression rules based on number of teams
-    const progressionRules = categoryData.num_teams === 8 ? progressionRules8 
-      : categoryData.num_teams === 9 ? progressionRules9
-      : categoryData.num_teams === 12 ? progressionRules12 
-      : categoryData.num_teams === 14 ? progressionRules14
-      : categoryData.num_teams === 15 ? progressionRules15
-      : categoryData.num_teams === 16 ? progressionRules16
-      : categoryData.num_teams === 17 ? progressionRules17
-      : categoryData.num_teams === 18 ? progressionRules18
-      : categoryData.num_teams === 19 ? progressionRules19
-      : categoryData.num_teams === 20 ? progressionRules20
-      : categoryData.num_teams === 25 ? progressionRules25
-      : categoryData.num_teams === 32 ? progressionRules32
-      : progressionRules24;
-
     // Fetch all matches for this category
     const { data: allMatches, error: allMatchesError } = await supabaseAdmin
       .from('matches')
@@ -151,55 +121,21 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Filter progression rules for the completed match
-    const applicableRules = progressionRules.filter(
-      rule => rule.sourceMatch === completedMatch.match_number
-    );
+    const advancements = getAdvancements(completedMatch, allMatches ?? []);
+    console.log(`Advancing teams from match ${completedMatch.match_number} to ${advancements.length} matches`);
 
-    console.log(`Processing ${applicableRules.length} progression rules for match ${completedMatch.match_number}`);
-
-    // Process each applicable rule
-    for (const rule of applicableRules) {
-      // Determine which team advances
-      const advancingTeamId = rule.takesWinner 
-        ? completedMatch.winner_id 
-        : (completedMatch.team1_id === completedMatch.winner_id 
-            ? completedMatch.team2_id 
-            : completedMatch.team1_id);
-
-      // Find the target match
-      const targetMatch = allMatches?.find(m => m.match_number === rule.targetMatch);
-      
-      if (!targetMatch) {
-        console.error(`Target match ${rule.targetMatch} not found`);
-        continue;
-      }
-
-      // Update the target match with the advancing team
-      const updateData: any = {};
-      if (rule.position === 'team1') {
-        updateData.team1_id = advancingTeamId;
-      } else {
-        updateData.team2_id = advancingTeamId;
-      }
-
-      // If both teams are now assigned, set status to pending
-      if (
-        (rule.position === 'team1' && targetMatch.team2_id) ||
-        (rule.position === 'team2' && targetMatch.team1_id)
-      ) {
-        updateData.status = 'pending';
-      }
-
+    for (const { matchId: targetId, update } of advancements) {
       const { error: updateError } = await supabaseAdmin
         .from('matches')
-        .update(updateData)
-        .eq('id', targetMatch.id);
+        .update(update)
+        .eq('id', targetId);
 
       if (updateError) {
-        console.error(`Error updating match ${rule.targetMatch}:`, updateError);
-      } else {
-        console.log(`Updated match ${rule.targetMatch} - ${rule.position} = ${advancingTeamId}`);
+        console.error(`Error updating match ${targetId}:`, updateError);
+        return new Response(
+          JSON.stringify({ error: 'Failed to advance teams' }),
+          { status: 500, headers: corsHeaders }
+        );
       }
     }
 
