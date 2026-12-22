@@ -56,10 +56,10 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // 4. Fetch team phone
+    // 4. Fetch team phone (kept out of `teams`, which is publicly readable)
     const { data: team, error: teamError } = await supabaseAdmin
       .from('teams')
-      .select('id, name, phone')
+      .select('id, team_contacts(phone)')
       .eq('id', team_id)
       .single();
 
@@ -70,7 +70,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!team.phone) {
+    const phone = (team.team_contacts as any)?.phone;
+    if (!phone) {
       return new Response(
         JSON.stringify({ error: 'Team has no phone number registered' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -113,7 +114,7 @@ Deno.serve(async (req) => {
     const whatsappPayload = {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
-      to: team.phone,
+      to: phone,
       type: 'template',
       template: {
         name: templateName,
@@ -151,7 +152,7 @@ Deno.serve(async (req) => {
       await supabaseAdmin.from('match_notifications').insert({
         match_id,
         team_id,
-        phone: team.phone,
+        phone,
         time_estimate,
         court_number: court_number ?? null,
         status: 'sent',
@@ -167,7 +168,7 @@ Deno.serve(async (req) => {
       await supabaseAdmin.from('match_notifications').insert({
         match_id,
         team_id,
-        phone: team.phone,
+        phone,
         time_estimate,
         court_number: court_number ?? null,
         status: 'failed',

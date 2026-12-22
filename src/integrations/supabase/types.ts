@@ -141,6 +141,32 @@ export type Database = {
           },
         ]
       }
+      team_contacts: {
+        Row: {
+          phone: string
+          team_id: string
+          updated_at: string
+        }
+        Insert: {
+          phone: string
+          team_id: string
+          updated_at?: string
+        }
+        Update: {
+          phone?: string
+          team_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_contacts_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: true
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teams: {
         Row: {
           category_id: string
