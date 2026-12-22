@@ -13,6 +13,8 @@ import { getDependenciesMap } from '@/lib/bracket-rules';
 import { getFinalsMatchNumbers } from '@/lib/brackets';
 import { shuffle } from '@/lib/shuffle';
 import { NotifyMatchPopover } from './NotifyMatchPopover';
+import ImportRegistrationsDialog from './ImportRegistrationsDialog';
+import { normalizePhone } from '../../../supabase/functions/_shared/phone';
 
 type Team = Database['public']['Tables']['teams']['Row'];
 type Match = Database['public']['Tables']['matches']['Row'];
@@ -67,9 +69,9 @@ const MatchManager = ({ categoryId }: MatchManagerProps) => {
     // Telefones ficam fora de `teams`, que é pública: só admin lê team_contacts
     const { data: contactsData } = await supabase
       .from('team_contacts')
-      .select('team_id, phone, teams!inner(category_id)')
+      .select('team_id, phone, partner_phone, teams!inner(category_id)')
       .eq('teams.category_id', categoryId);
-    setPhones(Object.fromEntries((contactsData || []).map((contact) => [contact.team_id, contact.phone])));
+    setPhones(Object.fromEntries((contactsData || []).map((contact) => [contact.team_id, contact.phone ?? contact.partner_phone])));
 
     // Fetch notifications for all matches in this category
     if (matchesData && matchesData.length > 0) {
@@ -99,23 +101,13 @@ const MatchManager = ({ categoryId }: MatchManagerProps) => {
     }
 
     try {
-      const phoneDigits = newTeamPhone.replace(/\D/g, '');
-      let formattedPhone: string | null = null;
-      if (phoneDigits) {
-        formattedPhone = phoneDigits.startsWith('55') && phoneDigits.length >= 12
-          ? phoneDigits
-          : phoneDigits.length >= 10 && phoneDigits.length <= 11
-            ? `55${phoneDigits}`
-            : phoneDigits;
-      }
-
       const { error } = await supabase
         .from('teams')
         .insert({
           category_id: categoryId,
           name: newTeamName,
           seed_position: teams.length + 1,
-          phone: formattedPhone,
+          phone: normalizePhone(newTeamPhone),
         });
 
       if (error) throw error;
@@ -1500,6 +1492,12 @@ const MatchManager = ({ categoryId }: MatchManagerProps) => {
           <CardTitle className="text-lg sm:text-xl">Gerenciar Duplas</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 p-4 sm:p-6">
+          <ImportRegistrationsDialog
+            categoryId={categoryId}
+            categoryName={category?.name ?? ''}
+            onImported={loadData}
+          />
+
           <form onSubmit={handleAddTeam} className="flex flex-col sm:flex-row gap-3">
             <Input
               placeholder="Nome da dupla"

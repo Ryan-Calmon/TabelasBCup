@@ -56,10 +56,10 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // 4. Fetch team phone (kept out of `teams`, which is publicly readable)
+    // 4. Fetch the phones of both players (kept out of `teams`, which is publicly readable)
     const { data: team, error: teamError } = await supabaseAdmin
       .from('teams')
-      .select('id, team_contacts(phone)')
+      .select('id, team_contacts(phone, partner_phone)')
       .eq('id', team_id)
       .single();
 
@@ -70,8 +70,9 @@ Deno.serve(async (req) => {
       );
     }
 
-    const phone = (team.team_contacts as any)?.phone;
-    if (!phone) {
+    const contact = team.team_contacts as any;
+    const phones: string[] = [...new Set([contact?.phone, contact?.partner_phone].filter(Boolean))];
+    if (phones.length === 0) {
       return new Response(
         JSON.stringify({ error: 'Team has no phone number registered' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -111,7 +112,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const whatsappPayload = {
+    const buildPayload = (phone: string) => ({
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to: phone,
@@ -131,55 +132,49 @@ Deno.serve(async (req) => {
           },
         ],
       },
-    };
+    });
 
-    const whatsappResponse = await fetch(
-      `https://graph.facebook.com/v23.0/${phoneNumberId}/messages`,
-      {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${whatsappToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(whatsappPayload),
-      }
-    );
-
-    const whatsappResult = await whatsappResponse.json();
-
-    // 7. Record notification in DB
-    if (whatsappResponse.ok) {
-      await supabaseAdmin.from('match_notifications').insert({
-        match_id,
-        team_id,
-        phone,
-        time_estimate,
-        court_number: court_number ?? null,
-        status: 'sent',
-      });
-
-      return new Response(
-        JSON.stringify({ success: true, message_id: whatsappResult.messages?.[0]?.id }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    const errors: string[] = [];
+    for (const phone of phones) {
+      const response = await fetch(
+        `https://graph.facebook.com/v23.0/${phoneNumberId}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${whatsappToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(buildPayload(phone)),
+        }
       );
-    } else {
-      const errorMsg = whatsappResult.error?.message ?? 'Unknown WhatsApp API error';
+      const errorMessage = response.ok
+        ? null
+        : (await response.json().catch(() => null))?.error?.message ?? 'Unknown WhatsApp API error';
+      if (errorMessage) errors.push(errorMessage);
 
+      // 7. Record notification in DB
       await supabaseAdmin.from('match_notifications').insert({
         match_id,
         team_id,
         phone,
         time_estimate,
         court_number: court_number ?? null,
-        status: 'failed',
-        error_message: errorMsg,
+        status: errorMessage ? 'failed' : 'sent',
+        error_message: errorMessage,
       });
+    }
 
+    const sent = phones.length - errors.length;
+    if (sent === 0) {
       return new Response(
-        JSON.stringify({ error: `WhatsApp API error: ${errorMsg}` }),
+        JSON.stringify({ error: `WhatsApp API error: ${errors[0]}` }),
         { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+    return new Response(
+      JSON.stringify({ success: true, sent, failed: errors.length }),
+      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
   } catch (error) {
     return new Response(
       JSON.stringify({ error: 'Internal server error', details: (error as Error).message }),
